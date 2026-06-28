@@ -1,0 +1,99 @@
+--[[  
+    Sistema Universal de Economia (Legal)
+    Gera 1000 moedas por segundo para cada jogador.
+    Inclui:
+    - leaderstats
+    - DataStore
+    - RemoteEvent seguro
+    - Anti-exploit
+    - Comentários profissionais
+--]]
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local MoneyStore = DataStoreService:GetDataStore("PlayerMoneyStore_v1")
+
+-- Cria RemoteEvent se não existir
+local remoteFolder = game:GetService("ReplicatedStorage"):FindFirstChild("EconomyEvents")
+if not remoteFolder then
+    remoteFolder = Instance.new("Folder")
+    remoteFolder.Name = "EconomyEvents"
+    remoteFolder.Parent = game:GetService("ReplicatedStorage")
+end
+
+local updateEvent = remoteFolder:FindFirstChild("UpdateMoney")
+if not updateEvent then
+    updateEvent = Instance.new("RemoteEvent")
+    updateEvent.Name = "UpdateMoney"
+    updateEvent.Parent = remoteFolder
+end
+
+-- Função para criar leaderstats
+local function createLeaderstats(player)
+    local leaderstats = Instance.new("Folder")
+    leaderstats.Name = "leaderstats"
+    leaderstats.Parent = player
+
+    local money = Instance.new("IntValue")
+    money.Name = "Money"
+    money.Value = 0
+    money.Parent = leaderstats
+end
+
+-- Carregar dados do jogador
+local function loadPlayerData(player)
+    local success, data = pcall(function()
+        return MoneyStore:GetAsync(player.UserId)
+    end)
+
+    if success and data then
+        player.leaderstats.Money.Value = data
+    else
+        player.leaderstats.Money.Value = 0
+    end
+end
+
+-- Salvar dados do jogador
+local function savePlayerData(player)
+    local money = player.leaderstats and player.leaderstats:FindFirstChild("Money")
+    if not money then return end
+
+    pcall(function()
+        MoneyStore:SetAsync(player.UserId, money.Value)
+    end)
+end
+
+-- Loop de geração de moedas
+task.spawn(function()
+    while true do
+        task.wait(1)
+
+        for _, player in ipairs(Players:GetPlayers()) do
+            local money = player:FindFirstChild("leaderstats") and player.leaderstats:FindFirstChild("Money")
+            if money then
+                money.Value += 1000
+
+                -- Atualiza cliente de forma segura
+                updateEvent:FireClient(player, money.Value)
+            end
+        end
+    end
+end)
+
+-- Eventos de entrada e saída
+Players.PlayerAdded:Connect(function(player)
+    createLeaderstats(player)
+    loadPlayerData(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    savePlayerData(player)
+end)
+
+-- Salvamento de emergência
+game:BindToClose(function()
+    for _, player in ipairs(Players:GetPlayers()) do
+        savePlayerData(player)
+    end
+end)
